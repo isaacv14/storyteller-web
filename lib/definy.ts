@@ -71,7 +71,7 @@ export async function lookupDefinyDb(word: string): Promise<DefinitionResult | n
 export async function lookupDefinyWeb(word: string): Promise<DefinitionResult | null> {
   const base = process.env.DEFINY_BASE_URL;
   if (!base) return null;
-  const template = process.env.DEFINY_WORD_URL_TEMPLATE || "/api/define?word={word}";
+  const template = process.env.DEFINY_WORD_URL_TEMPLATE || "/api/word/{word}";
   const url = base.replace(/\/$/, "") + template.replace("{word}", encodeURIComponent(word));
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), 8000);
@@ -81,13 +81,30 @@ export async function lookupDefinyWeb(word: string): Promise<DefinitionResult | 
     const ct = res.headers.get("content-type") || "";
     if (ct.includes("application/json")) {
       const data = (await res.json()) as Record<string, unknown>;
-      const definition = String(data.definition || data.meaning || data.gloss || "").trim();
+      if (data.error) return null;
+
+      let definition = String(data.definition || data.meaning || data.gloss || "").trim();
+      let example = String(data.example || data.example_sentence || "");
+      let partOfSpeech = String(data.partOfSpeech || data.part_of_speech || data.pos || "");
+
+      // Definy returns { senses: [{ part_of_speech, meaning, examples[] }, ...] }
+      const senses = Array.isArray(data.senses) ? (data.senses as Record<string, unknown>[]) : [];
+      if (senses.length) {
+        const first = senses[0];
+        if (!definition) definition = String(first.meaning || first.definition || "").trim();
+        if (!partOfSpeech) partOfSpeech = String(first.part_of_speech || first.partOfSpeech || "");
+        if (!example) {
+          const ex = first.examples ?? first.example;
+          example = Array.isArray(ex) ? String(ex[0] || "") : String(ex || "");
+        }
+      }
+
       if (!definition) return null;
       return {
         word,
         definition,
-        example: String(data.example || data.example_sentence || "") || undefined,
-        partOfSpeech: String(data.partOfSpeech || data.part_of_speech || data.pos || "") || undefined,
+        example: example || undefined,
+        partOfSpeech: partOfSpeech || undefined,
         pronunciation: String(data.pronunciation || "") || undefined,
         source: "definy_web",
       };

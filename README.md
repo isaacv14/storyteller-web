@@ -141,7 +141,7 @@ Local behavior without full config:
 - `WORD_REPEAT_WINDOW_DAYS` controls target-word reuse window (default `14`).
 - Definy integration is configurable because schemas differ:
   - DB mapping: `DEFINY_WORD_TABLE`, `DEFINY_WORD_COLUMN`, `DEFINY_CREATED_COLUMN`, `DEFINY_DEFINITION_COLUMN`, `DEFINY_EXAMPLE_COLUMN`, `DEFINY_POS_COLUMN`
-  - Web fallback: `DEFINY_WORD_URL_TEMPLATE` (default `/api/define?word={word}`)
+   - Web fallback: `DEFINY_WORD_URL_TEMPLATE` (default `/api/word/{word}`)
 
 ## Deploy (Vercel)
 
