@@ -5,6 +5,7 @@ import { generateText, parseJsonObject } from "@/lib/llm";
 import { clozePrompt } from "@/lib/prompts";
 import { normalizeWord } from "@/lib/words";
 import { dbErrorMessage } from "@/lib/errors";
+import { lookupDefinyDb, lookupDefinyWeb } from "@/lib/definy";
 
 type Cloze = { sentence: string; answer: string; choices: string[] };
 
@@ -25,8 +26,17 @@ export async function GET() {
   }
 
   const words = (data || []) as { id: string; word: string; definition: string | null; example: string | null; cloze_sentence: string | null; level: number }[];
-  // Lazily build cloze for words missing it (best-effort)
+  // Backfill missing definitions and lazily build cloze (best-effort)
   for (const w of words) {
+    if (!w.definition) {
+      const def = await fetchDefinition(w.word);
+      if (def) {
+        const { error: updateErr } = await sb.from("study_words").update({ definition: def.definition, example: def.example || w.example }).eq("id", w.id);
+        if (updateErr) console.error("definition cache save failed", { id: w.id, error: updateErr });
+        w.definition = def.definition;
+        if (def.example && !w.example) w.example = def.example;
+      }
+    }
     if (!w.cloze_sentence) {
       const cloze = await buildCloze(w.word, w.definition || "a useful English word");
       if (cloze) {
@@ -38,6 +48,18 @@ export async function GET() {
   }
 
   return NextResponse.json({ words });
+}
+
+async function fetchDefinition(word: string): Promise<{ definition: string; example?: string } | null> {
+  try {
+    const db = await lookupDefinyDb(word);
+    if (db) return { definition: db.definition, example: db.example };
+  } catch {}
+  try {
+    const web = await lookupDefinyWeb(word);
+    if (web) return { definition: web.definition, example: web.example };
+  } catch {}
+  return null;
 }
 
 async function buildCloze(word: string, definition: string): Promise<Cloze | null> {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { normalizeWord } from "@/lib/words";
 
 type Word = { id: string; word: string; definition: string | null; example: string | null; cloze_sentence: string | null; level: number };
@@ -22,6 +22,36 @@ export function PracticeClient({ initialWords }: { initialWords: Word[] }) {
     if (!current?.cloze_sentence) return null;
     try { return JSON.parse(current.cloze_sentence) as Cloze; } catch { return null; }
   }, [current]);
+
+  // Lazily hydrate words that were saved without a definition.
+  useEffect(() => {
+    let cancelled = false;
+    const missing = words.filter((w) => !w.definition).slice(0, 8);
+    if (!missing.length) return;
+    (async () => {
+      for (const w of missing) {
+        if (cancelled) return;
+        try {
+          const res = await fetch(`/api/define?word=${encodeURIComponent(w.word)}`);
+          const json = await res.json().catch(() => null) as { definition?: string; example?: string } | null;
+          if (!res.ok || !json?.definition) continue;
+          if (cancelled) return;
+          setWords((prev) => prev.map((p) => (p.id === w.id && !p.definition)
+            ? { ...p, definition: json.definition || p.definition, example: json.example || p.example }
+            : p));
+          // Best-effort persist so it's saved next time.
+          void fetch("/api/words", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ word: w.word, definition: json.definition, example: json.example || undefined, source: "tapped" }),
+          }).catch(() => undefined);
+        } catch {
+          // ignore; UI keeps fallback
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [words]);
 
   const answer = async (knewIt: boolean) => {
     if (!current) return;
