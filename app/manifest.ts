@@ -2,10 +2,12 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Daily Reader",
     short_name: "Reader",
     description: "Vocabulary training through daily reading",
     start_url: "/",
+    scope: "/",
     display: "standalone",
     background_color: "#faf8f3",
     theme_color: "#faf8f3",

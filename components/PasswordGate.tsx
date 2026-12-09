@@ -5,6 +5,11 @@ import { useEffect, useState } from "react";
 const KEY = "daily-reader-access";
 const PASSWORD = "reader";
 
+function isStandalone() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+}
+
 export function PasswordGate({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [ok, setOk] = useState(false);
@@ -12,6 +17,17 @@ export function PasswordGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    try {
+      // Installed web-app launches should open at Home, not a previously viewed story.
+      const launched = sessionStorage.getItem("dr-launched");
+      if (isStandalone() && !launched && window.location.pathname !== "/") {
+        sessionStorage.setItem("dr-launched", "1");
+        window.location.replace("/");
+        return;
+      }
+      if (!launched) sessionStorage.setItem("dr-launched", "1");
+    } catch {}
+
     try {
       setOk(localStorage.getItem(KEY) === "1");
     } catch {
