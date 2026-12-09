@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, hasServerSupabase } from "@/lib/supabase";
 import { todayISO } from "@/lib/streak";
-import { generateText, parseJsonObject } from "@/lib/llm";
+import { generateText, hasGeminiApiKey, parseJsonObject } from "@/lib/llm";
 import { clozePrompt } from "@/lib/prompts";
 import { normalizeWord } from "@/lib/words";
 import { dbErrorMessage } from "@/lib/errors";
@@ -75,7 +75,7 @@ async function fetchDefinition(word: string): Promise<{ definition: string; exam
 }
 
 async function buildCloze(word: string, definition: string): Promise<Cloze | null> {
-  if (!process.env.GEMINI_API_KEY) {
+  if (!hasGeminiApiKey()) {
     return fallbackCloze(word);
   }
   try {

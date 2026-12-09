@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { generateReadings } from "@/lib/generate";
 import { hasServerSupabase } from "@/lib/supabase";
 import { apiErrorMessage } from "@/lib/errors";
+import { hasGeminiApiKey } from "@/lib/llm";
 
 export async function POST(request: Request) {
   if (!hasServerSupabase()) return NextResponse.json({ error: "Storage is not configured." }, { status: 503 });
-  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "Generation is not configured." }, { status: 503 });
+  if (!hasGeminiApiKey()) return NextResponse.json({ error: "Generation is not configured." }, { status: 503 });
   const body = await request.json().catch(() => ({}));
   const type = body.type;
   if (type !== "story" && type !== "article" && type !== "both") {
