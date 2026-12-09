@@ -14,18 +14,29 @@ export async function GET() {
   return NextResponse.json({ words: data || [] });
 }
 
+const ALLOWED_SOURCES = new Set(["definy_recent", "definy_old", "versant_bank", "tapped"]);
+
+function cleanText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const s = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+  return s || null;
+}
+
 export async function POST(request: Request) {
   if (!hasServerSupabase()) return NextResponse.json({ error: "Storage is not configured." }, { status: 503 });
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  if (!body) return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
   const word = normalizeWord(String(body.word || ""));
-  if (!word) return NextResponse.json({ error: "Word is required." }, { status: 400 });
+  if (!word || word.length > 64) return NextResponse.json({ error: "Word is required." }, { status: 400 });
+  const source = typeof body.source === "string" && ALLOWED_SOURCES.has(body.source) ? body.source : "tapped";
   const sb = getServerSupabase();
   const row = {
     word,
-    source: body.source || "tapped",
-    definition: body.definition || null,
-    example: body.example || null,
+    source,
+    definition: cleanText(body.definition, 500),
+    example: cleanText(body.example, 500),
   };
   const { data, error } = await sb
     .from("study_words")
