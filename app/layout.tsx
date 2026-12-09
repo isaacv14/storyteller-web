@@ -6,6 +6,15 @@ import { PasswordGate } from "@/components/PasswordGate";
 export const metadata: Metadata = {
   title: "Daily Reader",
   description: "Vocabulary training through daily reading",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Daily Reader",
+  },
+  icons: {
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
