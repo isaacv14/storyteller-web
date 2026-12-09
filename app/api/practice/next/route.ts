@@ -1,0 +1,73 @@
+import { NextResponse } from "next/server";
+import { getServerSupabase, hasServerSupabase } from "@/lib/supabase";
+import { todayISO } from "@/lib/streak";
+import { generateText, parseJsonObject } from "@/lib/llm";
+import { clozePrompt } from "@/lib/prompts";
+import { normalizeWord } from "@/lib/words";
+
+type Cloze = { sentence: string; answer: string; choices: string[] };
+
+export async function GET() {
+  if (!hasServerSupabase()) return NextResponse.json({ words: [] });
+  const sb = getServerSupabase();
+  const today = todayISO();
+  const { data, error } = await sb
+    .from("study_words")
+    .select("*")
+    .lte("next_review", today)
+    .order("level", { ascending: true })
+    .order("next_review", { ascending: true })
+    .limit(20);
+  if (error) return NextResponse.json({ error: "Could not load practice words." }, { status: 500 });
+
+  const words = (data || []) as { id: string; word: string; definition: string | null; example: string | null; cloze_sentence: string | null; level: number }[];
+  // Lazily build cloze for words missing it (best-effort)
+  for (const w of words) {
+    if (!w.cloze_sentence) {
+      const cloze = await buildCloze(w.word, w.definition || "a useful English word");
+      if (cloze) {
+        await sb.from("study_words").update({ cloze_sentence: JSON.stringify(cloze) }).eq("id", w.id);
+        w.cloze_sentence = JSON.stringify(cloze);
+      }
+    }
+  }
+
+  return NextResponse.json({ words });
+}
+
+async function buildCloze(word: string, definition: string): Promise<Cloze | null> {
+  if (!process.env.GEMINI_API_KEY) {
+    return fallbackCloze(word);
+  }
+  try {
+    const raw = await generateText(clozePrompt(word, definition), { model: process.env.GEMINI_FAST_MODEL || process.env.GEMINI_MODEL, maxTokens: 250 });
+    const parsed = parseJsonObject<Cloze>(raw);
+    if (!parsed.sentence || !Array.isArray(parsed.choices)) return fallbackCloze(word);
+    // ensure answer present
+    const choices = parsed.choices.map((c) => normalizeWord(String(c))).filter(Boolean);
+    const answer = normalizeWord(parsed.answer || word);
+    if (!choices.includes(answer)) choices.unshift(answer);
+    return { sentence: parsed.sentence, answer, choices: shuffle(Array.from(new Set(choices))).slice(0, 4) };
+  } catch {
+    return fallbackCloze(word);
+  }
+}
+
+function fallbackCloze(word: string): Cloze {
+  const answer = normalizeWord(word);
+  const distractors = ["prepare", "improve", "confirm", "assist"].filter((d) => d !== answer).slice(0, 3);
+  return {
+    sentence: `I tried to ____ the situation by staying calm and clear.`,
+    answer,
+    choices: shuffle([answer, ...distractors]),
+  };
+}
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
