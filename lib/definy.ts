@@ -68,10 +68,22 @@ export async function lookupDefinyDb(word: string): Promise<DefinitionResult | n
   };
 }
 
+const DEFAULT_DEFINY_WORD_TEMPLATE = "/api/word/{word}";
+
 export async function lookupDefinyWeb(word: string): Promise<DefinitionResult | null> {
   const base = process.env.DEFINY_BASE_URL;
   if (!base) return null;
-  const template = process.env.DEFINY_WORD_URL_TEMPLATE || "/api/word/{word}";
+  const configured = process.env.DEFINY_WORD_URL_TEMPLATE || DEFAULT_DEFINY_WORD_TEMPLATE;
+  // Always also try the known-good endpoint so a stale env template can't break lookups.
+  const templates = Array.from(new Set([configured, DEFAULT_DEFINY_WORD_TEMPLATE]));
+  for (const template of templates) {
+    const result = await fetchDefinyDefinition(base, template, word);
+    if (result) return result;
+  }
+  return null;
+}
+
+async function fetchDefinyDefinition(base: string, template: string, word: string): Promise<DefinitionResult | null> {
   const url = base.replace(/\/$/, "") + template.replace("{word}", encodeURIComponent(word));
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), 8000);

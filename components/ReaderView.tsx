@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { tokenizeText, wordsMatch } from "@/lib/words";
+import { speakText, stopSpeech } from "@/lib/speech";
 import { DefinitionSheet } from "@/components/DefinitionSheet";
 import type { Reading } from "@/lib/types";
 
@@ -13,6 +14,8 @@ export function ReaderView({ reading }: { reading: Reading }) {
   const [marking, setMarking] = useState(false);
   const [done, setDone] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const stopRef = useRef<(() => void) | null>(null);
   const tokens = useMemo(() => tokenizeText(reading.body), [reading.body]);
   const targets = reading.target_words || [];
 
@@ -34,13 +37,32 @@ export function ReaderView({ reading }: { reading: Reading }) {
     }
   };
 
+  useEffect(() => {
+    return () => {
+      stopRef.current?.();
+      stopSpeech();
+    };
+  }, []);
+
   const listen = () => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(reading.body);
-    u.lang = "en-US";
-    u.rate = 0.95;
-    window.speechSynthesis.speak(u);
+    if (speaking) {
+      stopRef.current?.();
+      stopRef.current = null;
+      stopSpeech();
+      setSpeaking(false);
+      return;
+    }
+    stopRef.current?.();
+    setSpeaking(true);
+    stopRef.current = speakText(reading.body, {
+      rate: 0.86,
+      pitch: 1,
+      onEnd: () => {
+        setSpeaking(false);
+        stopRef.current = null;
+      },
+    });
   };
 
   return (
@@ -77,7 +99,7 @@ export function ReaderView({ reading }: { reading: Reading }) {
 
       <div className="mt-10 flex flex-col gap-3 border-t border-line pt-6">
         <div className="flex gap-3">
-          <button onClick={listen} className="min-h-[44px] rounded-md border border-line px-4 text-sm text-ink">Listen</button>
+          <button onClick={listen} className="min-h-[44px] rounded-md border border-line px-4 text-sm text-ink">{speaking ? "Stop" : "Listen"}</button>
           <button onClick={markRead} disabled={marking || done} className="min-h-[44px] rounded-md bg-accent px-5 text-sm font-medium text-white disabled:opacity-60">
             {done ? "Read" : marking ? "Saving..." : "Mark as read"}
           </button>

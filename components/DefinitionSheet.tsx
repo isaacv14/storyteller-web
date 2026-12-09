@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { speakText, stopSpeech } from "@/lib/speech";
 import type { DefinitionResult } from "@/lib/types";
 
 type Props = { word: string; onClose: () => void };
@@ -49,12 +50,11 @@ export function DefinitionSheet({ word, onClose }: Props) {
     }
   };
 
+  useEffect(() => () => { stopSpeech(); }, []);
+
   const speak = () => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(word);
-    u.lang = "en-US";
-    window.speechSynthesis.speak(u);
+    speakText(word, { rate: 0.86, pitch: 1 });
   };
 
   return (
