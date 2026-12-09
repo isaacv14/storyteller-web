@@ -22,19 +22,20 @@ export function HomeClient({ initialReadings, initialDue, streak }: { initialRea
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ type }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Could not generate reading.");
-      const created: Item[] = (json.readings || []).map((r: { id: string; type: "story" | "article"; title: string; word_count?: number; body?: string; date: string }) => ({
+      const json = await res.json().catch(() => null) as { error?: string; readings?: { id: string; type: "story" | "article"; title: string; word_count?: number; date: string }[] } | null;
+      if (!res.ok) throw new Error(json?.error || `Could not generate reading (${res.status}).`);
+      const created: Item[] = (json?.readings || []).map((r) => ({
         id: r.id,
         type: r.type,
         title: r.title,
         minutes: Math.max(1, Math.round((r.word_count || 350) / 180)),
         date: r.date,
       }));
+      if (created.length === 0) throw new Error("Generation finished but no reading was returned.");
       setReadings((prev) => [...created.reverse(), ...prev]);
-      if (created[0]) router.push(`/read/${created[0].id}`);
+      router.push(`/read/${created[0].id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not generate reading.");
+      setError(e instanceof Error ? e.message : "Could not generate reading. Try again.");
     } finally {
       setLoading(null);
     }

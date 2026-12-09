@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateReadings } from "@/lib/generate";
 import { hasServerSupabase } from "@/lib/supabase";
+import { apiErrorMessage } from "@/lib/errors";
 
 export async function POST(request: Request) {
   if (!hasServerSupabase()) return NextResponse.json({ error: "Storage is not configured." }, { status: 503 });
@@ -14,7 +15,8 @@ export async function POST(request: Request) {
     const readings = await generateReadings(type);
     return NextResponse.json({ readings });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Could not generate reading.";
+    const message = apiErrorMessage(e, "Could not generate reading.");
+    console.error("generate failed", e);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

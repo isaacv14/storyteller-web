@@ -3,6 +3,7 @@ import { generateText, parseJsonObject } from "@/lib/llm";
 import { articlePrompt, storyPrompt, STORY_SYSTEM } from "@/lib/prompts";
 import { coverageCheck, dedupeWords, normalizeWord, wordCount, wordsMatch } from "@/lib/words";
 import { getRandomOlderDefinyWords, getRecentDefinyWords } from "@/lib/definy";
+import { dbErrorMessage } from "@/lib/errors";
 import type { Reading, ReadingType } from "@/lib/types";
 
 const MAX_PER_DAY = Number(process.env.MAX_GENERATIONS_PER_DAY || 6);
@@ -43,7 +44,7 @@ export async function generateReadings(type: ReadingType | "both"): Promise<Read
 async function enforceDailyCap(sb: ReturnType<typeof getServerSupabase>) {
   const today = new Date().toISOString().slice(0, 10);
   const { count, error } = await sb.from("readings").select("id", { count: "exact", head: true }).eq("date", today);
-  if (error) throw new Error("Could not check generation limit.");
+  if (error) throw new Error(dbErrorMessage(error, "Could not check generation limit."));
   if ((count || 0) >= MAX_PER_DAY) throw new Error(`Daily generation limit reached (${MAX_PER_DAY}). Try again tomorrow.`);
 }
 
@@ -125,7 +126,8 @@ async function upsertStudyWords(words: string[], recentDefiny: string[], olderDe
       : olderDefiny.some((x) => wordsMatch(x, w))
       ? "definy_old"
       : "versant_bank";
-    await sb.from("study_words").upsert({ word: normalizeWord(w), source }, { onConflict: "user_id,word", ignoreDuplicates: true });
+    const { error } = await sb.from("study_words").upsert({ word: normalizeWord(w), source }, { onConflict: "user_id,word", ignoreDuplicates: true });
+    if (error) console.error("study_words upsert failed", { word: w, error });
   }
 }
 
@@ -151,7 +153,10 @@ async function generateOne(type: ReadingType, targetWords: string[], recentTitle
     word_count: wordCount(body),
   };
   const { data, error } = await sb.from("readings").insert(row).select("*").single();
-  if (error || !data) throw new Error("Could not save the reading.");
+  if (error || !data) {
+    console.error("readings insert failed", { error, row: { ...row, body: `[${row.word_count} words]` } });
+    throw new Error(dbErrorMessage(error, "Could not save the reading."));
+  }
   return data as Reading;
 }
 
@@ -162,8 +167,13 @@ async function requestAndParse(prompt: string): Promise<GenOut> {
   };
   try {
     return await attempt();
-  } catch {
+  } catch (err) {
     // retry once on parse/format failure
-    return await attempt();
+    try {
+      return await attempt();
+    } catch (retryErr) {
+      const message = retryErr instanceof Error ? retryErr.message : (err instanceof Error ? err.message : "Could not generate reading.");
+      throw new Error(message);
+    }
   }
 }

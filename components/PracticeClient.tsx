@@ -26,8 +26,12 @@ export function PracticeClient({ initialWords }: { initialWords: Word[] }) {
   const answer = async (knewIt: boolean) => {
     if (!current) return;
     try {
-      await fetch("/api/practice/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: current.id, knewIt }) });
-    } catch { /* keep moving; server will reconcile later */ }
+      const res = await fetch("/api/practice/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: current.id, knewIt }) });
+      const json = await res.json().catch(() => null) as { error?: string } | null;
+      if (!res.ok) throw new Error(json?.error || "Could not save answer.");
+    } catch (e) {
+      setFeedback(e instanceof Error ? e.message : "Could not save answer.");
+    }
     if (knewIt) setCorrect((n) => n + 1); else setIncorrect((n) => n + 1);
     next();
   };
@@ -47,11 +51,16 @@ export function PracticeClient({ initialWords }: { initialWords: Word[] }) {
   };
 
   const reload = async () => {
-    const res = await fetch("/api/practice/next");
-    if (!res.ok) return;
-    const json = await res.json();
-    const list = (json.words || []) as Word[];
-    setWords(list); setIdx(0); setCorrect(0); setIncorrect(0); setDone(list.length === 0); setFlipped(false); setFeedback(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/practice/next");
+      const json = await res.json().catch(() => null) as { error?: string; words?: Word[] } | null;
+      if (!res.ok) throw new Error(json?.error || "Could not load practice words.");
+      const list = (json?.words || []) as Word[];
+      setWords(list); setIdx(0); setCorrect(0); setIncorrect(0); setDone(list.length === 0); setFlipped(false);
+    } catch (e) {
+      setFeedback(e instanceof Error ? e.message : "Could not load practice words.");
+    }
   };
 
   return (

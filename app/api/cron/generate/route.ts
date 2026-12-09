@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateReadings } from "@/lib/generate";
+import { apiErrorMessage } from "@/lib/errors";
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     const readings = await generateReadings("both");
     return NextResponse.json({ ok: true, count: readings.length });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Generation failed." }, { status: 500 });
+    console.error("cron generate failed", e);
+    return NextResponse.json({ error: apiErrorMessage(e, "Generation failed.") }, { status: 500 });
   }
 }

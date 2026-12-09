@@ -9,14 +9,21 @@ export async function GET(request: Request) {
   if (!word) return NextResponse.json({ error: "Word is required." }, { status: 400 });
 
   try {
-    const db = await lookupDefinyDb(word);
+    const db = await lookupDefinyDb(word).catch((e) => {
+      console.error("define db lookup failed", { word, e });
+      return null;
+    });
     if (db) return NextResponse.json(db);
 
-    const web = await lookupDefinyWeb(word);
+    const web = await lookupDefinyWeb(word).catch((e) => {
+      console.error("define web lookup failed", { word, e });
+      return null;
+    });
     if (web) return NextResponse.json(web);
 
-    return NextResponse.json({ error: "Couldn't load the definition. Retry" }, { status: 404 });
-  } catch {
-    return NextResponse.json({ error: "Couldn't load the definition. Retry" }, { status: 502 });
+    return NextResponse.json({ error: "No definition found for this word." }, { status: 404 });
+  } catch (e) {
+    console.error("define failed", { word, e });
+    return NextResponse.json({ error: "Couldn't load the definition. Try again." }, { status: 500 });
   }
 }

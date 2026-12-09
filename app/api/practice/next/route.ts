@@ -4,6 +4,7 @@ import { todayISO } from "@/lib/streak";
 import { generateText, parseJsonObject } from "@/lib/llm";
 import { clozePrompt } from "@/lib/prompts";
 import { normalizeWord } from "@/lib/words";
+import { dbErrorMessage } from "@/lib/errors";
 
 type Cloze = { sentence: string; answer: string; choices: string[] };
 
@@ -18,7 +19,10 @@ export async function GET() {
     .order("level", { ascending: true })
     .order("next_review", { ascending: true })
     .limit(20);
-  if (error) return NextResponse.json({ error: "Could not load practice words." }, { status: 500 });
+  if (error) {
+    console.error("practice next failed", error);
+    return NextResponse.json({ error: dbErrorMessage(error, "Could not load practice words.") }, { status: 500 });
+  }
 
   const words = (data || []) as { id: string; word: string; definition: string | null; example: string | null; cloze_sentence: string | null; level: number }[];
   // Lazily build cloze for words missing it (best-effort)
@@ -26,7 +30,8 @@ export async function GET() {
     if (!w.cloze_sentence) {
       const cloze = await buildCloze(w.word, w.definition || "a useful English word");
       if (cloze) {
-        await sb.from("study_words").update({ cloze_sentence: JSON.stringify(cloze) }).eq("id", w.id);
+        const { error: updateErr } = await sb.from("study_words").update({ cloze_sentence: JSON.stringify(cloze) }).eq("id", w.id);
+        if (updateErr) console.error("cloze cache save failed", { id: w.id, error: updateErr });
         w.cloze_sentence = JSON.stringify(cloze);
       }
     }

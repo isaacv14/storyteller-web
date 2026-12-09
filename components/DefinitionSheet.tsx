@@ -17,11 +17,11 @@ export function DefinitionSheet({ word, onClose }: Props) {
     setError(null);
     try {
       const res = await fetch(`/api/define?word=${encodeURIComponent(word)}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Couldn't load the definition. Retry");
+      const json = await res.json().catch(() => null) as (DefinitionResult & { error?: string }) | null;
+      if (!res.ok || !json) throw new Error(json?.error || "Couldn't load the definition. Try again.");
       setData(json as DefinitionResult);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't load the definition. Retry");
+      setError(e instanceof Error ? e.message : "Couldn't load the definition. Try again.");
     } finally {
       setLoading(false);
     }
@@ -32,16 +32,18 @@ export function DefinitionSheet({ word, onClose }: Props) {
   const save = async () => {
     if (!data) return;
     setSaving(true);
+    setError(null);
     try {
       const res = await fetch("/api/words", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ word: data.word, definition: data.definition, example: data.example, source: "tapped" }),
       });
-      if (!res.ok) throw new Error();
+      const json = await res.json().catch(() => null) as { error?: string } | null;
+      if (!res.ok) throw new Error(json?.error || "Could not save this word. Try again.");
       setSaved(true);
-    } catch {
-      setError("Could not save this word. Try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save this word. Try again.");
     } finally {
       setSaving(false);
     }

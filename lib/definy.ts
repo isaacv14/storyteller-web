@@ -19,7 +19,7 @@ export async function getRecentDefinyWords(limit: number): Promise<string[]> {
     .order(DEFINY_CREATED_COLUMN, { ascending: false })
     .limit(limit);
   if (error || !data) return [];
-  return (data as Record<string, unknown>[])
+  return (data as unknown as Record<string, unknown>[])
     .map((r) => String(r[DEFINY_WORD_COLUMN] || ""))
     .filter(Boolean);
 }
@@ -35,7 +35,7 @@ export async function getRandomOlderDefinyWords(count: number, exclude: string[]
     .range(recentLimit, recentLimit + 500);
   if (error || !data) return [];
   const excludeSet = new Set(exclude.map((w) => w.toLowerCase()));
-  const pool = (data as Record<string, unknown>[])
+  const pool = (data as unknown as Record<string, unknown>[])
     .map((r) => String(r[DEFINY_WORD_COLUMN] || "").toLowerCase())
     .filter((w) => w && !excludeSet.has(w));
   // shuffle
@@ -56,7 +56,7 @@ export async function lookupDefinyDb(word: string): Promise<DefinitionResult | n
     .limit(1)
     .maybeSingle();
   if (error || !data) return null;
-  const row = data as Record<string, unknown>;
+  const row = data as unknown as Record<string, unknown>;
   const definition = String(row[DEFINY_DEFINITION_COLUMN] || "").trim();
   if (!definition) return null;
   return {

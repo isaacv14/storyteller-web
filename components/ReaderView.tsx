@@ -23,11 +23,12 @@ export function ReaderView({ reading }: { reading: Reading }) {
     setMsg(null);
     try {
       const res = await fetch(`/api/readings/${reading.id}/complete`, { method: "POST" });
-      if (!res.ok) throw new Error();
+      const json = await res.json().catch(() => null) as { error?: string } | null;
+      if (!res.ok) throw new Error(json?.error || "Could not save progress. Try again.");
       setDone(true);
       setMsg("Marked as read.");
-    } catch {
-      setMsg("Could not save progress. Try again.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not save progress. Try again.");
     } finally {
       setMarking(false);
     }

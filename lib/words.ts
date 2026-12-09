@@ -1,4 +1,4 @@
-const SUFFIXES = ["ing", "ed", "ies", "es", "s", "er", "est", "ly"];
+const SUFFIXES = ["ing", "ed", "ies", "es", "s"];
 
 export function normalizeWord(token: string): string {
   return token.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, "").replace(/^'+|'+$/g, "");
@@ -12,6 +12,10 @@ export function baseForm(word: string): string {
       let stem = w.slice(0, w.length - suf.length);
       if (suf === "ies") stem += "y";
       if (suf === "ing" && stem.length >= 3) {
+        const doubled = stem[stem.length - 1] === stem[stem.length - 2];
+        if (doubled) return stem.slice(0, -1);
+      }
+      if (suf === "ed" && stem.length >= 3) {
         const doubled = stem[stem.length - 1] === stem[stem.length - 2];
         if (doubled) return stem.slice(0, -1);
       }
