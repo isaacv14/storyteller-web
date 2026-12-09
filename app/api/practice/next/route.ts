@@ -50,14 +50,26 @@ export async function GET() {
   return NextResponse.json({ words });
 }
 
+function cleanText(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const s = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  return s || undefined;
+}
+
 async function fetchDefinition(word: string): Promise<{ definition: string; example?: string } | null> {
   try {
     const db = await lookupDefinyDb(word);
-    if (db) return { definition: db.definition, example: db.example };
+    if (db) {
+      const definition = cleanText(db.definition, 500);
+      if (definition) return { definition, example: cleanText(db.example, 500) };
+    }
   } catch {}
   try {
     const web = await lookupDefinyWeb(word);
-    if (web) return { definition: web.definition, example: web.example };
+    if (web) {
+      const definition = cleanText(web.definition, 500);
+      if (definition) return { definition, example: cleanText(web.example, 500) };
+    }
   } catch {}
   return null;
 }
